@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventario Comercial | Web Services UTS</title>
+  <style>
+    :root {
+      --bg-primary: #0b0f19;
+      --bg-card: #111827;
+      --bg-header: #1f2937;
+      --border-color: #263244;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.12);
+      --success: #34d399;
+      --warning: #fbbf24;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-main);
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 1rem; margin-bottom: 1.75rem;
+      padding-bottom: 1.25rem; border-bottom: 1px solid var(--border-color);
+    }
+    h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { color: var(--text-muted); font-size: 0.9rem; margin-top: 0.25rem; }
+    .status-badge {
+      display: inline-flex; align-items: center; gap: 0.5rem;
+      padding: 0.45rem 0.9rem; border-radius: 9999px; font-size: 0.85rem;
+      font-weight: 500; background-color: var(--accent-soft);
+      color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background-color: currentColor; }
+    .card {
+      background-color: var(--bg-card); border: 1px solid var(--border-color);
+      border-radius: 12px; overflow: hidden;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+    }
+    .table-wrapper { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    thead { background-color: var(--bg-header); border-bottom: 1px solid var(--border-color); }
+    th {
+      padding: 0.95rem 1.1rem; font-size: 0.78rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted);
+    }
+    td {
+      padding: 0.95rem 1.1rem; font-size: 0.92rem;
+      border-bottom: 1px solid var(--border-color); vertical-align: middle;
+    }
+    tbody tr:hover { background-color: rgba(255, 255, 255, 0.03); }
+    tbody tr:last-child td { border-bottom: none; }
+    .col-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); font-weight: 600; }
+    .badge-cat {
+      display: inline-block; padding: 0.25rem 0.65rem; border-radius: 6px;
+      font-size: 0.8rem; background-color: rgba(148, 163, 184, 0.12);
+      color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .price { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--success); }
+    .stock { font-variant-numeric: tabular-nums; font-weight: 500; }
+    .stock-low { color: var(--warning); }
+    .state-box { padding: 3rem 1.5rem; text-align: center; color: var(--text-muted); }
+    .error-box {
+      color: var(--danger); background-color: rgba(248, 113, 113, 0.08);
+      border: 1px solid rgba(248, 113, 113, 0.25); border-radius: 8px;
+      padding: 1rem; margin: 1.5rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Catálogo de Productos — comercial_db</h1>
+        <p class="subtitle">Parcial Práctico Corte 3 · Web Services (UTS)</p>
+      </div>
+      <div id="statusBadge" class="status-badge">
+        <span class="dot"></span>
+        <span id="statusText">Consultando MongoDB...</span>
+      </div>
+    </header>
+    <main class="card">
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Nombre</th>
+              <th>Categoría</th>
+              <th>Precio (COP)</th>
+              <th>Stock</th>
+              <th>Proveedor</th>
+            </tr>
+          </thead>
+          <tbody id="tablaProductos">
+            <tr>
+              <td colspan="6" class="state-box">Cargando registros desde la colección productos...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+  <script>
+    const formatoCOP = new Intl.NumberFormat('es-CO', {
+      style: 'currency', currency: 'COP', minimumFractionDigits: 0
+    });
+    function escaparHTML(texto) {
+      const div = document.createElement('div');
+      div.textContent = texto ?? '';
+      return div.innerHTML;
+    }
+    async function cargarProductos() {
+      const tbody = document.getElementById('tablaProductos');
+      const statusBadge = document.getElementById('statusBadge');
+      const statusText = document.getElementById('statusText');
+      try {
+        const respuesta = await fetch('/api/productos');
+        const resultado = await respuesta.json();
+        if (!respuesta.ok || !resultado.ok) {
+          throw new Error(resultado.detalle || resultado.mensaje || 'Error en la respuesta del servidor');
+        }
+        const productos = resultado.data;
+        if (!productos || productos.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="state-box">No se encontraron registros.</td></tr>';
+          statusText.textContent = '0 productos encontrados';
+          return;
+        }
+        tbody.innerHTML = productos.map((item) => {
+          const stockBajo = Number(item.stock) <= 5 ? 'stock-low' : '';
+          return `
+            <tr>
+              <td class="col-id">${escaparHTML(String(item._id))}</td>
+              <td><strong>${escaparHTML(item.nombre)}</strong></td>
+              <td><span class="badge-cat">${escaparHTML(item.categoria)}</span></td>
+              <td class="price">${formatoCOP.format(Number(item.precio) || 0)}</td>
+              <td class="stock ${stockBajo}">${escaparHTML(String(item.stock))} uds.</td>
+              <td>${escaparHTML(item.proveedor)}</td>
+            </tr>`;
+        }).join('');
+        statusBadge.style.color = '#34d399';
+        statusBadge.style.borderColor = 'rgba(52, 211, 153, 0.3)';
+        statusBadge.style.backgroundColor = 'rgba(52, 211, 153, 0.1)';
+        statusText.textContent = `${resultado.total} productos cargados`;
+      } catch (error) {
+        statusBadge.style.color = '#f87171';
+        statusBadge.style.borderColor = 'rgba(248, 113, 113, 0.3)';
+        statusBadge.style.backgroundColor = 'rgba(248, 113, 113, 0.1)';
+        statusText.textContent = 'Error de conexión';
+        tbody.innerHTML = `<tr><td colspan="6"><div class="error-box"><strong>Error:</strong> ${escaparHTML(error.message)}</div></td></tr>`;
+      }
+    }
+    document.addEventListener('DOMContentLoaded', cargarProductos);
+  </script>
+</body>
+</html>
